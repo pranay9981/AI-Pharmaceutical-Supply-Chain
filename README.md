@@ -4,6 +4,14 @@
 
 The control tower will help a planner see which markets could run short after an active pharmaceutical ingredient (API) delivery slips, trace the impact to supply records, and compare responses for human review.
 
+## Compare baseline and API-delay inventory
+
+```powershell
+python -m control_tower compare --html data/output/week_04_v1/api_delay_comparison.html
+```
+
+Generate the Week 3 dataset first if it is missing. Open the resulting file to compare weekly inventory, shortage and service by SKU and market. The [Week 4 projection guide](docs/week_04_projection.md) covers the benchmark, assumptions, and alternate delay inputs.
+
 ## Generate the Week 3 dataset
 
 From the repository root with Python 3.11 or later, run:

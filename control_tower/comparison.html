@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API receipt delay comparison</title>
+<style>
+  :root { color-scheme: light; font-family: system-ui, sans-serif; color: #172635; background: #f2f5f8; }
+  body { margin: 0; }
+  header { background: #132c40; color: #fff; padding: 30px max(24px, calc((100% - 1080px) / 2)); }
+  header p { margin: 8px 0 0; color: #c4d4e2; font-size: .9rem; }
+  h1 { margin: 0; font-size: clamp(1.5rem, 4vw, 2.15rem); line-height: 1.2; }
+  h2 { margin: 0 0 14px; font-size: 1.12rem; }
+  main { max-width: 1080px; margin: 0 auto; padding: 24px; }
+  section, details { background: #fff; border: 1px solid #d7e0e8; border-radius: 12px; margin-bottom: 16px; padding: 20px; }
+  summary { cursor: pointer; font-weight: 650; }
+  .metadata { color: #42576a; font-size: .9rem; overflow-wrap: anywhere; }
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 12px; margin: 16px 0 24px; }
+  .metric { margin: 0; padding: 14px; background: #f6f8fa; border: 1px solid #d7e0e8; border-radius: 10px; }
+  .metric dt { color: #42576a; font-size: .87rem; }
+  .metric dd { margin: 6px 0 0; font-size: 1.1rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .legend { display: flex; gap: 8px 20px; flex-wrap: wrap; font-size: .85rem; }
+  .key::before { content: ""; display: inline-block; background: var(--swatch); width: 16px; height: 3px; vertical-align: middle; margin-right: 6px; }
+  svg { display: block; width: 100%; min-width: 540px; height: auto; }
+  svg text { fill: #42576a; font: 12px system-ui, sans-serif; }
+  .scroll { overflow: auto; margin-bottom: 20px; }
+  table { border-collapse: collapse; width: 100%; white-space: nowrap; font-variant-numeric: tabular-nums; font-size: .9rem; }
+  th, td { padding: 9px; border-bottom: 1px solid #e4eaf0; text-align: right; }
+  th { background: #f2f5f8; }
+  th:first-child { text-align: left; }
+  tr:last-child td, tr:last-child th { border-bottom: 0; }
+  .shortage { background: #fff0df; color: #87370d; font-weight: 650; }
+  ul { margin: 0; padding-left: 20px; overflow-wrap: anywhere; }
+  li + li { margin-top: 9px; }
+  @media (max-width: 520px) { main { padding: 14px; } section, details { padding: 14px; } .metrics { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>API receipt delay comparison</h1>
+  <p>Synthetic data for demonstration only. Not for operational decision making.</p>
+</header>
+<main>
+{{comparison}}
+</main>
+</body>
+</html>
