@@ -4,6 +4,17 @@
 
 The control tower will help a planner see which markets could run short after an active pharmaceutical ingredient (API) delivery slips, trace the impact to supply records, and compare responses for human review.
 
+## Generate the Week 3 dataset
+
+From the repository root with Python 3.11 or later, run:
+
+```powershell
+python -m control_tower generate
+python -m control_tower trace --database data/output/week_03_v1/control_tower.sqlite3 --shipment SHIP-P02-SKU-10-MKT-01-MKT
+```
+
+The generator writes SQLite, CSV files, a manifest, a quality report, and scenario ground truth to `data/output/week_03_v1/`. See the [Week 3 dataset guide](docs/week_03_dataset.md) for generation parameters and planning assumptions.
+
 ## Run the Week 2 sample
 
 Run these commands from the repository root with Python 3.11 or later and SQLite 3.38 or later as bundled with Python.
@@ -13,9 +24,9 @@ python -m control_tower init-db --sample --database data/output/week_02_sample.s
 python -m control_tower trace --database data/output/week_02_sample.sqlite3 --shipment DEMO-SHIP-MKT
 ```
 
-The first command creates the local sample database and refuses to overwrite an existing file. If the sample already exists, run the trace command directly. Omit `--sample` for an empty schema. The trace reads the market shipment’s linked batch, production, material requirements, and purchase orders. The expanded generator, projections, and trained forecasts are scheduled for Weeks 3–5.
+The first command creates the local sample database and refuses to overwrite an existing file. If the sample already exists, run the trace command directly. Omit `--sample` for an empty schema. The trace reads the market shipment’s linked batch, production, material requirements, and purchase orders.
 
-Run the schema and sample checks with `python -B -m unittest discover -s tests -v`.
+Run the schema, sample, and generator checks with `python -B -m unittest discover -s tests -v`.
 
 ## Project references
 
@@ -25,4 +36,4 @@ Run the schema and sample checks with `python -B -m unittest discover -s tests -
 - [12-week schedule and daily tasks](AI_Supply_Chain_Control_Tower_12_Week_Executive_Schedule.xlsx)
 - Company brief (local reference)
 
-The operational sandbox for this rebuild will use a new SQLite database under `data/output/`. The earlier implementation and dataset are available on `main`.
+The earlier implementation and dataset are available on `main`.
