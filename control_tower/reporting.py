@@ -142,7 +142,10 @@ def purchase_order_evidence(report):
 
 
 def write_dashboard(report, path):
-    source = report["demand_source"]["model_name"].replace("_", " ")
+    demand = report["demand_source"]
+    source = demand["model_name"].replace("_", " ")
+    if demand["forecast_version_id"]:
+        source += f' · {demand["forecast_version_id"]}'
     ordered = sorted(report["series"], key=lambda item: not item["directly_linked"])
     pairs = "".join(pair_panel(item, report, open_panel=index == 0) for index, item in enumerate(ordered))
     content = f"""
@@ -154,7 +157,12 @@ def write_dashboard(report, path):
 </section>
 {pairs}
 <section><h2>Selected purchase order and supply evidence</h2><ul>{purchase_order_evidence(report)}</ul></section>"""
-    html = DASHBOARD.read_text(encoding="utf-8").replace("{{comparison}}", content, 1)
+    write_report(path, "API receipt delay comparison", content)
+
+
+def write_report(path, title, content):
+    html = (DASHBOARD.read_text(encoding="utf-8")
+            .replace("{{title}}", escape(title)).replace("{{comparison}}", content, 1))
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("x", encoding="utf-8", newline="\n") as stream:
         stream.write(html)

@@ -4,6 +4,14 @@
 
 The control tower will help a planner see which markets could run short after an active pharmaceutical ingredient (API) delivery slips, trace the impact to supply records, and compare responses for human review.
 
+## Publish and review the Week 5 forecast
+
+```powershell
+python -m control_tower forecast
+```
+
+Open `data/output/week_05_v1/forecast_review.html` for the holdout results and its linked inventory comparison. The [forecast model card](docs/week_05_forecast_model_card.md) records the models, evaluation split, and limitations.
+
 ## Compare baseline and API-delay inventory
 
 ```powershell

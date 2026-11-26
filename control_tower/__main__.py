@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .database import DEFAULT_DATABASE, DISCLAIMER, connect_database, initialize_database, market_supply_trace
 from .dataset_export import DEFAULT_CONFIG, DEFAULT_OUTPUT, generate_dataset
+from .forecast_release import DEFAULT_FORECAST_OUTPUT, DEFAULT_SOURCE, generate_forecast_release
 from .projections import compare_projections
 from .reporting import comparison_json, write_dashboard
 from .supply import day
@@ -34,6 +35,10 @@ def main() -> int:
     compare.add_argument("--purchase-order", help="Override the API purchase order")
     compare.add_argument("--delay-days", type=int)
     compare.add_argument("--html", type=Path, help="Write a new offline comparison dashboard")
+    forecast = commands.add_parser("forecast", help="Evaluate and publish a Week 5 demand forecast")
+    forecast.add_argument("--database", type=Path, default=DEFAULT_SOURCE, help="Read-only source database")
+    forecast.add_argument("--output", type=Path, default=DEFAULT_FORECAST_OUTPUT)
+    forecast.add_argument("--as-of", type=day, help="Forecast publication cutoff (YYYY-MM-DD)")
     args = parser.parse_args()
 
     try:
@@ -44,6 +49,11 @@ def main() -> int:
         if args.command == "generate":
             database = generate_dataset(args.config, args.output)
             print(f"Created and validated {database}")
+            print(DISCLAIMER)
+            return 0
+        if args.command == "forecast":
+            report = generate_forecast_release(args.database, args.output, args.as_of)
+            print(f'Published {report["forecast_rows"]} forecasts as {report["forecast_version_id"]} in {args.output}')
             print(DISCLAIMER)
             return 0
         if args.command == "compare":
@@ -71,7 +81,7 @@ def main() -> int:
 
     print("Pharmaceutical Supply Chain Control Tower")
     print(DISCLAIMER)
-    print("Use generate to create the dataset, compare to project inventory, or init-db --sample for the small fixture.")
+    print("Use generate to create the dataset, forecast to publish demand, or compare to project inventory.")
     return 0
 
 
