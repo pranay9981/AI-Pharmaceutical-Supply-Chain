@@ -9,7 +9,7 @@ from .inventory import DAY, WEEK, opening_inventory, project_pair
 from .supply import day, get_delay, material_supply, monday, released_batches, schedule_production, ship_batches
 
 
-def demand_series(db, as_of, forecast_id, weeks):
+def demand_series(db, as_of, forecast_id, weeks, allow_incomplete=False):
     first = monday(as_of) + WEEK
     forecast_id = forecast_id or selected_forecast_id(db)
     if forecast_id:
@@ -31,16 +31,21 @@ def demand_series(db, as_of, forecast_id, weeks):
             FROM demand_forecast WHERE forecast_version_id = ? AND week_start >= ?
             ORDER BY sku_id, market_id, week_start
         """, (version["forecast_version_id"], first.isoformat())).fetchall()
-        if not rows:
+        if not rows and not allow_incomplete:
             raise ValueError("Forecast has no demand after the selected cutoff")
-        first = min(day(row["week_start"]) for row in rows)
-        horizon = weeks or (max(day(row["week_start"]) for row in rows) - first).days // 7 + 1
+        if not allow_incomplete:
+            first = min(day(row["week_start"]) for row in rows)
+        horizon = weeks or ((max(day(row["week_start"]) for row in rows) - first).days // 7 + 1 if rows else 26)
         for row in rows:
             on = day(row["week_start"])
             if on < first + horizon * WEEK:
                 demand[row["sku_id"], row["market_id"]].append((on, row["packs"]))
         source = dict(version)
     else:
+        if allow_incomplete:
+            # Risk assessment must not silently replace missing published demand with a fallback model.
+            return {}, {"forecast_version_id": None, "model_name": None,
+                        "training_cutoff_on": as_of.isoformat()}, first, weeks or 26
         horizon = weeks or 26
         if horizon > 52:
             raise ValueError("Seasonal-naive demand supports up to 52 weeks")
@@ -57,15 +62,18 @@ def demand_series(db, as_of, forecast_id, weeks):
         }
 
     expected = [first + index * WEEK for index in range(horizon)]
-    if not demand:
+    if not demand and not allow_incomplete:
         raise ValueError("No demand series is available at the selected cutoff")
-    for pair, series in demand.items():
+    for pair, series in list(demand.items()):
         if [on for on, _ in series] != expected:
+            if allow_incomplete:
+                del demand[pair]
+                continue
             raise ValueError(f"Missing demand in the projection horizon for {pair[0]} / {pair[1]}")
     return demand, source, first, horizon
 
 
-def calculate_scenario(db, as_of, horizon_end, raw, finished, policies, demand, delay):
+def calculate_scenario(db, as_of, horizon_end, raw, finished, policies, demand, delay, include_evidence=False):
     lots, otif = material_supply(db, as_of, raw, delay)
     scheduled, capacity = schedule_production(db, as_of, lots, horizon_end)
     batches = released_batches(db, as_of, scheduled)
@@ -76,12 +84,13 @@ def calculate_scenario(db, as_of, horizon_end, raw, finished, policies, demand, 
         projections[pair] = project_pair(
             series, finished.get(pair, []), receipts.get(pair, []),
             policy["safety_stock_packs"], policy["minimum_remaining_shelf_life_days"],
+            include_evidence=include_evidence,
         )
     return projections, scheduled, shipments, capacity, otif
 
 
 def compare_projections(db, *, as_of=None, forecast_id=None, weeks=None, scenario_id=None,
-                        po_id=None, delay_days=None):
+                        po_id=None, delay_days=None, include_evidence=False, allow_incomplete=False):
     if weeks is not None and (type(weeks) is not int or weeks < 1):
         raise ValueError("Projection weeks must be a positive integer")
     cutoff = db.execute("SELECT max(snapshot_on) FROM inventory_snapshot").fetchone()[0]
@@ -91,12 +100,12 @@ def compare_projections(db, *, as_of=None, forecast_id=None, weeks=None, scenari
     if not isinstance(as_of, date):
         raise TypeError("The cutoff must be a calendar date")
     delay = get_delay(db, as_of, scenario_id, po_id, delay_days)
-    demand, source, first, horizon = demand_series(db, as_of, forecast_id, weeks)
+    demand, source, first, horizon = demand_series(db, as_of, forecast_id, weeks, allow_incomplete)
     policies = {(row["sku_id"], row["market_id"]): row for row in db.execute("SELECT * FROM sku_market")}
     raw, finished = opening_inventory(db, as_of)
     args = (db, as_of, first + horizon * WEEK - DAY, raw, finished, policies, demand)
-    baseline, base_orders, base_shipments, base_capacity, otif = calculate_scenario(*args, None)
-    delayed, delay_orders, delay_shipments, delay_capacity, _ = calculate_scenario(*args, delay)
+    baseline, base_orders, base_shipments, base_capacity, otif = calculate_scenario(*args, None, include_evidence)
+    delayed, delay_orders, delay_shipments, delay_capacity, _ = calculate_scenario(*args, delay, include_evidence)
 
     links = db.execute("""
         SELECT r.production_order_id, r.requirement_id, r.material_id
@@ -115,6 +124,10 @@ def compare_projections(db, *, as_of=None, forecast_id=None, weeks=None, scenari
     delayed_by_id = {row["shipment_id"]: row for row in delay_shipments}
     missing_pairs = [{"sku_id": sku, "market_id": market} for sku, market in sorted(policies.keys() - demand.keys())]
     return {
+        **({"supply_evidence": {
+            "baseline": {"production": base_orders, "shipments": base_shipments},
+            "delayed": {"production": delay_orders, "shipments": delay_shipments},
+        }} if include_evidence else {}),
         "disclaimer": DISCLAIMER, "as_of": as_of, "first_week": first, "weeks": horizon,
         "demand_source": source, "scenario": delay, "supplier_otif": otif,
         "unprojected_pairs": missing_pairs,

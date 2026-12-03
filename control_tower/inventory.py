@@ -74,7 +74,7 @@ def opening_inventory(db, as_of):
     return raw, finished
 
 
-def project_pair(demand, opening, receipts, safety_stock, minimum_days):
+def project_pair(demand, opening, receipts, safety_stock, minimum_days, *, include_evidence=False):
     stock = [replace(lot) for lot in opening]
     rows = []
     first_breach = recovery = first_stockout = None
@@ -82,15 +82,32 @@ def project_pair(demand, opening, receipts, safety_stock, minimum_days):
     receipt = next(pending, None)
     for week, packs in demand:
         end = week + 6 * DAY
+        exposures = []
+        def exposure(lot, rejected=False):
+            unusable_on = min(lot.expiry_on, lot.expiry_on - minimum_days * DAY + DAY)
+            exposures.append({
+                "source_id": lot.lot_id, "quantity_packs": lot.quantity,
+                "expiry_on": lot.expiry_on, "unusable_on": unusable_on,
+                "reason": "EXPIRED" if lot.expiry_on <= (lot.available_on if rejected else end)
+                else "SHELF_LIFE_INELIGIBLE", "rejected_receipt": rejected,
+            })
         opening_packs = sum(lot.quantity for lot in stock)
+        opening_sources = [lot.lot_id for lot in stock]
+        receipt_sources = []
         received = 0
         while receipt is not None and receipt.available_on <= end:
             if receipt.eligible(receipt.available_on, minimum_days):
                 stock.append(replace(receipt))
                 received += receipt.quantity
+                receipt_sources.append(receipt.lot_id)
+            elif receipt.quantity > TOLERANCE:
+                exposure(receipt, True)
             receipt = next(pending, None)
 
         usable = [lot for lot in stock if lot.eligible(end, minimum_days)]
+        for lot in stock:
+            if not lot.eligible(end, minimum_days) and lot.quantity > TOLERANCE:
+                exposure(lot)
         ineligible = opening_packs + received - sum(lot.quantity for lot in usable)
         unserved, _ = allocate_fefo(usable, packs, end, minimum_days, consume=True)
         stock = [lot for lot in usable if lot.quantity > TOLERANCE]
@@ -109,6 +126,9 @@ def project_pair(demand, opening, receipts, safety_stock, minimum_days):
             "ending_packs": ending, "safety_stock_packs": safety_stock,
             "safety_stock_breach": breach, "days_of_supply": ending * 7 / packs if packs else None,
         })
+        if include_evidence:
+            rows[-1].update(opening_source_ids=opening_sources, receipt_source_ids=receipt_sources,
+                            expiry_exposures=exposures)
     total_demand = sum(row["demand_packs"] for row in rows)
     fulfilled = sum(row["fulfilled_packs"] for row in rows)
     return {

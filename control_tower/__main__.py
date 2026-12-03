@@ -35,6 +35,15 @@ def main() -> int:
     compare.add_argument("--purchase-order", help="Override the API purchase order")
     compare.add_argument("--delay-days", type=int)
     compare.add_argument("--html", type=Path, help="Write a new offline comparison dashboard")
+    risks = commands.add_parser("risks", help="Calculate Week 6 risks and evidence without changing the database")
+    risks.add_argument("--database", type=Path, default=DEFAULT_DATABASE)
+    risks.add_argument("--output", type=Path, required=True, help="New directory for JSON and offline review")
+    risks.add_argument("--as-of", type=day)
+    risks.add_argument("--weeks", type=int, default=26)
+    risks.add_argument("--forecast")
+    risks.add_argument("--scenario")
+    risks.add_argument("--purchase-order")
+    risks.add_argument("--delay-days", type=int)
     forecast = commands.add_parser("forecast", help="Evaluate and publish a Week 5 demand forecast")
     forecast.add_argument("--database", type=Path, required=True, help="Source database for an explicit forecast release replay")
     forecast.add_argument("--output", type=Path, required=True)
@@ -53,6 +62,16 @@ def main() -> int:
     args = parser.parse_args()
 
     try:
+        if args.command == "risks":
+            from .risk_reporting import generate_risk_release
+            report = generate_risk_release(args.database, args.output, as_of=args.as_of,
+                                           forecast_id=args.forecast, weeks=args.weeks,
+                                           scenario_id=args.scenario, po_id=args.purchase_order,
+                                           delay_days=args.delay_days)
+            print(f'Assessment: {report["assessment_status"]}; alerts: {len(report["alerts"])}')
+            print(f'Review: {args.output / "review.html"}')
+            print(DISCLAIMER)
+            return 0
         if args.command == "select-forecast":
             from .forecast_selection import select_forecast
             with closing(connect_database(args.database)) as db, db:
