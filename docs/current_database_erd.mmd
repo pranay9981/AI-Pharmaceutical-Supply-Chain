@@ -1,0 +1,544 @@
+---
+title: Pharmaceutical Supply Chain - Current Database
+config:
+  layout: elk
+  theme: default
+---
+erDiagram
+    direction TB
+
+    %% Source: data/control_tower.sqlite3; synthetic demonstration data.
+    %% 33 tables and 2 views. Types match SQLite declarations.
+    %% Composite PK/FK membership is marked on all participating fields.
+    %% A relationship line represents one complete foreign-key constraint.
+    %% Solid line = identifying relationship; dotted line = non-identifying.
+    %% Nullable cardinality reflects column declarations; CHECK constraints may narrow it.
+    %% Views have no declared foreign keys; their query dependencies are listed in comments.
+
+    %% api_receipt_delay: 1 rows
+    api_receipt_delay {
+        TEXT scenario_id PK, FK
+        TEXT scenario_kind FK "Generated column"
+        TEXT purchase_order_id FK
+        TEXT material_id FK
+        TEXT material_kind FK "Generated column"
+        INTEGER delay_days
+    }
+
+    %% batch: 3,744 rows
+    batch {
+        TEXT batch_id PK
+        TEXT production_order_id FK
+        TEXT sku_id FK
+        TEXT plant_id FK
+        TEXT manufactured_on "Nullable"
+        TEXT planned_release_on
+        TEXT actual_release_on "Nullable"
+        TEXT expiry_on
+        INTEGER planned_quantity_packs
+        INTEGER released_quantity_packs
+        TEXT quality_status
+    }
+
+    %% bill_of_material: 10 rows
+    bill_of_material {
+        TEXT sku_id PK, FK
+        TEXT material_id PK, FK
+        INTEGER batch_size_packs
+        REAL quantity_per_batch
+        REAL scrap_factor_pct
+    }
+
+    %% capacity: 936 rows
+    capacity {
+        TEXT line_id PK, FK
+        TEXT week_start PK
+        REAL available_hours
+        REAL maintenance_hours
+        REAL downtime_hours
+        REAL committed_hours
+        REAL net_available_hours "Generated column"
+    }
+
+    %% dataset: 1 rows
+    dataset {
+        INTEGER singleton PK
+        TEXT dataset_version
+        INTEGER seed "Nullable"
+        INTEGER synthetic
+        TEXT disclaimer
+    }
+
+    %% demand_forecast: 416 rows
+    demand_forecast {
+        TEXT forecast_version_id PK, FK
+        TEXT sku_id PK, FK
+        TEXT market_id PK, FK
+        TEXT week_start PK
+        REAL forecast_packs
+        REAL lower_packs
+        REAL upper_packs
+        REAL override_packs "Nullable"
+        TEXT override_reason "Nullable"
+    }
+
+    %% demand_history: 3,328 rows
+    demand_history {
+        TEXT sku_id PK, FK
+        TEXT market_id PK, FK
+        TEXT week_start PK
+        INTEGER demand_packs
+        INTEGER fulfilled_packs
+        INTEGER lost_sales_packs "Generated column"
+        TEXT event_type
+        TEXT drivers_json
+    }
+
+    %% forecast_version: 1 rows
+    forecast_version {
+        TEXT forecast_version_id PK
+        TEXT issued_on
+        TEXT training_cutoff_on
+        TEXT model_name
+        TEXT model_version
+    }
+
+    %% inventory_lot: 20,048 rows
+    inventory_lot {
+        TEXT lot_id PK
+        TEXT material_id FK "Nullable"
+        TEXT purchase_order_id FK "Nullable"
+        TEXT batch_id FK "Nullable"
+        TEXT sku_id FK "Nullable"
+        TEXT manufactured_on
+        TEXT expiry_on
+    }
+
+    %% inventory_projection: 0 rows
+    inventory_projection {
+        TEXT projection_id PK "EMPTY - reserved for later work"
+        TEXT run_id FK
+        TEXT sku_id FK
+        TEXT market_id FK
+        TEXT week_start
+        REAL opening_packs
+        REAL receipt_packs
+        REAL ineligible_packs
+        REAL demand_packs
+        REAL fulfilled_packs
+        INTEGER safety_stock_packs
+        REAL ending_packs "Generated column"
+        REAL unserved_packs "Generated column"
+    }
+
+    %% inventory_snapshot: 40,294 rows
+    inventory_snapshot {
+        TEXT lot_id PK, FK
+        TEXT location_id PK, FK
+        TEXT snapshot_on PK
+        REAL on_hand
+        REAL reserved
+        REAL blocked
+        REAL in_transit
+        REAL available "Generated column"
+    }
+
+    %% location: 15 rows
+    location {
+        TEXT location_id PK
+        TEXT name UK
+        TEXT kind
+        TEXT region
+        INTEGER storage_capacity_packs
+        INTEGER cold_chain_capable
+    }
+
+    %% market: 8 rows
+    market {
+        TEXT market_id PK, FK
+        TEXT location_kind FK "Generated column"
+        TEXT service_priority
+    }
+
+    %% market_supply_trace: VIEW
+    %% View reads: batch, market, material_requirement, production_order, purchase_order, requirement_purchase_order, shipment
+    market_supply_trace {
+        TEXT market_id "VIEW - saved query"
+        TEXT sku_id
+        TEXT shipment_id
+        TEXT upstream_shipment_id
+        TEXT expected_arrival_on
+        TEXT batch_id
+        TEXT production_order_id
+        TEXT plant_id
+        TEXT requirement_id
+        TEXT material_id
+        TEXT need_on
+        TEXT purchase_order_id
+        TEXT supplier_id
+    }
+
+    %% material: 10 rows
+    material {
+        TEXT material_id PK
+        TEXT name UK
+        TEXT kind
+        TEXT unit
+        INTEGER shelf_life_days
+        INTEGER inspection_days
+        INTEGER critical
+        INTEGER single_source
+    }
+
+    %% material_requirement: 18,720 rows
+    material_requirement {
+        TEXT requirement_id PK
+        TEXT production_order_id FK
+        TEXT sku_id FK
+        TEXT plant_id FK
+        TEXT material_id FK
+        TEXT need_on
+        REAL required_quantity
+    }
+
+    %% planning_run: 0 rows
+    planning_run {
+        TEXT run_id PK "EMPTY - reserved for later work"
+        TEXT scenario_id FK
+        TEXT forecast_version_id FK
+        TEXT as_of_on
+        TEXT parent_run_id FK "Nullable"
+    }
+
+    %% product: 1 rows
+    product {
+        TEXT product_id PK
+        TEXT name UK
+        TEXT therapy_area
+        TEXT dosage_form
+        TEXT lifecycle_stage
+        INTEGER critical
+    }
+
+    %% production_line: 4 rows
+    production_line {
+        TEXT line_id PK
+        TEXT plant_id FK
+        TEXT location_kind FK "Generated column"
+        TEXT name
+    }
+
+    %% production_order: 3,744 rows
+    production_order {
+        TEXT production_order_id PK
+        TEXT sku_id FK
+        TEXT line_id FK
+        TEXT plant_id FK
+        TEXT planned_start_on
+        TEXT planned_completion_on
+        TEXT actual_start_on "Nullable"
+        TEXT actual_completion_on "Nullable"
+        INTEGER planned_quantity_packs
+        INTEGER actual_quantity_packs "Nullable"
+        REAL expected_yield_pct
+        REAL actual_yield_pct "Nullable"
+        REAL planned_hours
+        TEXT status
+        TEXT delay_reason "Nullable"
+    }
+
+    %% purchase_order: 18,720 rows
+    purchase_order {
+        TEXT purchase_order_id PK
+        TEXT supplier_id FK
+        TEXT material_id FK
+        TEXT plant_id FK
+        TEXT location_kind FK "Generated column"
+        TEXT ordered_on
+        TEXT planned_delivery_on
+        TEXT expected_delivery_on
+        TEXT actual_receipt_on "Nullable"
+        REAL quantity_ordered
+        REAL quantity_received
+        TEXT status
+        TEXT quality_status
+        TEXT delay_reason "Nullable"
+    }
+
+    %% recommendation: 0 rows
+    recommendation {
+        TEXT recommendation_id PK "EMPTY - reserved for later work"
+        TEXT risk_id FK
+        TEXT simulated_run_id FK "Nullable"
+        TEXT action_type
+        TEXT feasibility
+        INTEGER cost_minor "Nullable"
+        TEXT currency "Nullable"
+        REAL risk_reduction_points "Nullable"
+        TEXT constraints_json
+        TEXT assumptions_json
+        INTEGER human_approval_required
+    }
+
+    %% recommendation_review: 0 rows
+    recommendation_review {
+        TEXT review_id PK "EMPTY - reserved for later work"
+        TEXT recommendation_id FK
+        TEXT reviewer_label
+        TEXT reviewed_at
+        TEXT decision
+        TEXT comment "Nullable"
+    }
+
+    %% requirement_purchase_order: 18,720 rows
+    requirement_purchase_order {
+        TEXT requirement_id PK, FK
+        TEXT purchase_order_id PK, FK
+        TEXT material_id FK
+        TEXT plant_id FK
+    }
+
+    %% risk_event: 0 rows
+    risk_event {
+        TEXT risk_id PK "EMPTY - reserved for later work"
+        TEXT run_id FK
+        TEXT sku_id FK "Nullable"
+        TEXT market_id FK "Nullable"
+        TEXT risk_type
+        TEXT status
+        TEXT severity
+        INTEGER days_to_impact
+        REAL shortage_packs "Nullable"
+        REAL shortage_severity
+        REAL timing_severity
+        REAL medicine_criticality
+        REAL source_dependency
+        REAL forecast_uncertainty
+        REAL recovery_difficulty
+        REAL risk_score "Generated column"
+    }
+
+    %% risk_evidence: 0 rows
+    risk_evidence {
+        TEXT evidence_id PK "EMPTY - reserved for later work"
+        TEXT risk_id FK
+        TEXT run_id FK
+        TEXT role
+        TEXT purchase_order_id FK "Nullable"
+        TEXT requirement_id FK "Nullable"
+        TEXT production_order_id FK "Nullable"
+        TEXT batch_id FK "Nullable"
+        TEXT shipment_id FK "Nullable"
+        TEXT lot_id FK "Nullable"
+        TEXT projection_id FK "Nullable"
+        TEXT forecast_version_id FK "Nullable"
+    }
+
+    %% route: 16 rows
+    route {
+        TEXT route_id PK
+        TEXT origin_id FK
+        TEXT destination_id FK
+        TEXT mode
+        INTEGER transit_days
+        INTEGER cold_chain_capable
+    }
+
+    %% scenario: 2 rows
+    scenario {
+        TEXT scenario_id PK
+        TEXT name
+        TEXT kind
+        TEXT assumptions_json
+    }
+
+    %% scenario_purchase_order: VIEW
+    %% View reads: api_receipt_delay, purchase_order, scenario
+    scenario_purchase_order {
+        TEXT scenario_id "VIEW - saved query"
+        TEXT purchase_order_id
+        TEXT supplier_id
+        TEXT material_id
+        TEXT plant_id
+        TEXT planned_delivery_on
+        TEXT original_expected_delivery_on
+        EXPR delay_days "Expression - no declared SQLite type"
+        EXPR scenario_expected_delivery_on "Expression - no declared SQLite type"
+    }
+
+    %% shipment: 7,488 rows
+    shipment {
+        TEXT shipment_id PK
+        TEXT route_id FK
+        TEXT origin_id FK
+        TEXT destination_id FK
+        TEXT batch_id FK
+        TEXT prior_shipment_id FK "Nullable"
+        TEXT planned_dispatch_on
+        TEXT expected_arrival_on
+        TEXT actual_dispatch_on "Nullable"
+        TEXT actual_arrival_on "Nullable"
+        INTEGER planned_quantity_packs
+        INTEGER shipped_quantity_packs "Nullable"
+        INTEGER received_quantity_packs "Nullable"
+        INTEGER customs_delay_days
+        INTEGER temperature_excursion
+    }
+
+    %% sku: 2 rows
+    sku {
+        TEXT sku_id PK
+        TEXT product_id FK
+        INTEGER pack_size
+        INTEGER shelf_life_days
+        TEXT storage_condition
+        INTEGER unit_cost_minor
+        TEXT currency
+    }
+
+    %% sku_line: 8 rows
+    sku_line {
+        TEXT sku_id PK, FK
+        TEXT line_id PK, FK
+    }
+
+    %% sku_market: 16 rows
+    sku_market {
+        TEXT sku_id PK, FK
+        TEXT market_id PK, FK
+        INTEGER safety_stock_packs
+        INTEGER minimum_remaining_shelf_life_days
+    }
+
+    %% supplier: 6 rows
+    supplier {
+        TEXT supplier_id PK
+        TEXT name UK
+        TEXT supplier_type
+        REAL otif_target_pct
+        TEXT risk_tier
+    }
+
+    %% supplier_material: 10 rows
+    supplier_material {
+        TEXT supplier_id PK, FK
+        TEXT material_id PK, FK
+        INTEGER lead_time_days
+        REAL minimum_order_quantity
+        INTEGER is_primary
+    }
+
+    %% api_receipt_delay(material_id, material_kind) -> material(material_id, kind)
+    material ||..o{ api_receipt_delay : "material_id_material_kind"
+    %% api_receipt_delay(purchase_order_id, material_id) -> purchase_order(purchase_order_id, material_id)
+    purchase_order ||..o{ api_receipt_delay : "purchase_order_id_material_id"
+    %% api_receipt_delay(scenario_id, scenario_kind) -> scenario(scenario_id, kind)
+    scenario ||..o| api_receipt_delay : "scenario_id_scenario_kind"
+    %% batch(production_order_id, sku_id, plant_id) -> production_order(production_order_id, sku_id, plant_id)
+    production_order ||..o{ batch : "production_order_id_sku_id_plant_id"
+    %% bill_of_material(material_id) -> material(material_id)
+    material ||--o{ bill_of_material : "material_id"
+    %% bill_of_material(sku_id) -> sku(sku_id)
+    sku ||--o{ bill_of_material : "sku_id"
+    %% capacity(line_id) -> production_line(line_id)
+    production_line ||--o{ capacity : "line_id"
+    %% demand_forecast(sku_id, market_id) -> sku_market(sku_id, market_id)
+    sku_market ||--o{ demand_forecast : "sku_id_market_id"
+    %% demand_forecast(forecast_version_id) -> forecast_version(forecast_version_id)
+    forecast_version ||--o{ demand_forecast : "forecast_version_id"
+    %% demand_history(sku_id, market_id) -> sku_market(sku_id, market_id)
+    sku_market ||--o{ demand_history : "sku_id_market_id"
+    %% inventory_lot(batch_id, sku_id) -> batch(batch_id, sku_id)
+    batch |o..o{ inventory_lot : "batch_id_sku_id"
+    %% inventory_lot(purchase_order_id, material_id) -> purchase_order(purchase_order_id, material_id)
+    purchase_order |o..o{ inventory_lot : "purchase_order_id_material_id"
+    %% inventory_lot(material_id) -> material(material_id)
+    material |o..o{ inventory_lot : "material_id"
+    %% inventory_projection(sku_id, market_id) -> sku_market(sku_id, market_id)
+    sku_market ||..o{ inventory_projection : "sku_id_market_id"
+    %% inventory_projection(run_id) -> planning_run(run_id)
+    planning_run ||..o{ inventory_projection : "run_id"
+    %% inventory_snapshot(location_id) -> location(location_id)
+    location ||--o{ inventory_snapshot : "location_id"
+    %% inventory_snapshot(lot_id) -> inventory_lot(lot_id)
+    inventory_lot ||--o{ inventory_snapshot : "lot_id"
+    %% market(market_id, location_kind) -> location(location_id, kind)
+    location ||..o| market : "market_id_location_kind"
+    %% material_requirement(sku_id, material_id) -> bill_of_material(sku_id, material_id)
+    bill_of_material ||..o{ material_requirement : "sku_id_material_id"
+    %% material_requirement(production_order_id, sku_id, plant_id) -> production_order(production_order_id, sku_id, plant_id)
+    production_order ||..o{ material_requirement : "production_order_id_sku_id_plant_id"
+    %% planning_run(parent_run_id) -> planning_run(run_id)
+    planning_run |o..o{ planning_run : "parent_run_id"
+    %% planning_run(forecast_version_id) -> forecast_version(forecast_version_id)
+    forecast_version ||..o{ planning_run : "forecast_version_id"
+    %% planning_run(scenario_id) -> scenario(scenario_id)
+    scenario ||..o{ planning_run : "scenario_id"
+    %% production_line(plant_id, location_kind) -> location(location_id, kind)
+    location ||..o{ production_line : "plant_id_location_kind"
+    %% production_order(line_id, plant_id) -> production_line(line_id, plant_id)
+    production_line ||..o{ production_order : "line_id_plant_id"
+    %% production_order(sku_id, line_id) -> sku_line(sku_id, line_id)
+    sku_line ||..o{ production_order : "sku_id_line_id"
+    %% purchase_order(plant_id, location_kind) -> location(location_id, kind)
+    location ||..o{ purchase_order : "plant_id_location_kind"
+    %% purchase_order(supplier_id, material_id) -> supplier_material(supplier_id, material_id)
+    supplier_material ||..o{ purchase_order : "supplier_id_material_id"
+    %% recommendation(simulated_run_id) -> planning_run(run_id)
+    planning_run |o..o{ recommendation : "simulated_run_id"
+    %% recommendation(risk_id) -> risk_event(risk_id)
+    risk_event ||..o{ recommendation : "risk_id"
+    %% recommendation_review(recommendation_id) -> recommendation(recommendation_id)
+    recommendation ||..o{ recommendation_review : "recommendation_id"
+    %% requirement_purchase_order(purchase_order_id, material_id, plant_id) -> purchase_order(purchase_order_id, material_id, plant_id)
+    purchase_order ||..o{ requirement_purchase_order : "purchase_order_id_material_id_plant_id"
+    %% requirement_purchase_order(requirement_id, material_id, plant_id) -> material_requirement(requirement_id, material_id, plant_id)
+    material_requirement ||..o{ requirement_purchase_order : "requirement_id_material_id_plant_id"
+    %% risk_event(sku_id, market_id) -> sku_market(sku_id, market_id)
+    sku_market |o..o{ risk_event : "sku_id_market_id"
+    %% risk_event(sku_id) -> sku(sku_id)
+    sku |o..o{ risk_event : "sku_id"
+    %% risk_event(run_id) -> planning_run(run_id)
+    planning_run ||..o{ risk_event : "run_id"
+    %% risk_evidence(projection_id, run_id) -> inventory_projection(projection_id, run_id)
+    inventory_projection |o..o{ risk_evidence : "projection_id_run_id"
+    %% risk_evidence(risk_id, run_id) -> risk_event(risk_id, run_id)
+    risk_event ||..o{ risk_evidence : "risk_id_run_id"
+    %% risk_evidence(forecast_version_id) -> forecast_version(forecast_version_id)
+    forecast_version |o..o{ risk_evidence : "forecast_version_id"
+    %% risk_evidence(lot_id) -> inventory_lot(lot_id)
+    inventory_lot |o..o{ risk_evidence : "lot_id"
+    %% risk_evidence(shipment_id) -> shipment(shipment_id)
+    shipment |o..o{ risk_evidence : "shipment_id"
+    %% risk_evidence(batch_id) -> batch(batch_id)
+    batch |o..o{ risk_evidence : "batch_id"
+    %% risk_evidence(production_order_id) -> production_order(production_order_id)
+    production_order |o..o{ risk_evidence : "production_order_id"
+    %% risk_evidence(requirement_id) -> material_requirement(requirement_id)
+    material_requirement |o..o{ risk_evidence : "requirement_id"
+    %% risk_evidence(purchase_order_id) -> purchase_order(purchase_order_id)
+    purchase_order |o..o{ risk_evidence : "purchase_order_id"
+    %% route(destination_id) -> location(location_id)
+    location ||..o{ route : "destination_id"
+    %% route(origin_id) -> location(location_id)
+    location ||..o{ route : "origin_id"
+    %% shipment(prior_shipment_id, batch_id, origin_id) -> shipment(shipment_id, batch_id, destination_id)
+    shipment |o..o{ shipment : "prior_shipment_id_batch_id_origin_id"
+    %% shipment(route_id, origin_id, destination_id) -> route(route_id, origin_id, destination_id)
+    route ||..o{ shipment : "route_id_origin_id_destination_id"
+    %% shipment(batch_id) -> batch(batch_id)
+    batch ||..o{ shipment : "batch_id"
+    %% sku(product_id) -> product(product_id)
+    product ||..o{ sku : "product_id"
+    %% sku_line(line_id) -> production_line(line_id)
+    production_line ||--o{ sku_line : "line_id"
+    %% sku_line(sku_id) -> sku(sku_id)
+    sku ||--o{ sku_line : "sku_id"
+    %% sku_market(market_id) -> market(market_id)
+    market ||--o{ sku_market : "market_id"
+    %% sku_market(sku_id) -> sku(sku_id)
+    sku ||--o{ sku_market : "sku_id"
+    %% supplier_material(material_id) -> material(material_id)
+    material ||--o{ supplier_material : "material_id"
+    %% supplier_material(supplier_id) -> supplier(supplier_id)
+    supplier ||--o{ supplier_material : "supplier_id"

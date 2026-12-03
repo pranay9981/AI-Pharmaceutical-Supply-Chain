@@ -3,7 +3,7 @@
 
 UPDATE dataset SET dataset_version = 'week-2-sample-v1' WHERE singleton = 1;
 
-INSERT INTO product VALUES ('DEMO-PROD-FAMILY', 'Velunexa', 'Demo therapy area', 'Tablet', 'MATURE', 1);
+INSERT INTO product VALUES ('DEMO-PROD-FAMILY', 'Augmentin', 'Demo therapy area', 'Tablet', 'MATURE', 1);
 INSERT INTO sku VALUES
     ('DEMO-SKU-10', 'DEMO-PROD-FAMILY', 10, 365, 'AMBIENT', 1200, 'INR'),
     ('DEMO-SKU-30', 'DEMO-PROD-FAMILY', 30, 365, 'AMBIENT', 2800, 'INR');

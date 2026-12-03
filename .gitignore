@@ -12,6 +12,7 @@ htmlcov/
 
 # Virtual Environments
 .venv/
+.venv-forecast/
 venv/
 ENV/
 env/

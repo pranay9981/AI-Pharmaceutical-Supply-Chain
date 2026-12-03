@@ -11,7 +11,7 @@ from control_tower.dataset_export import DEFAULT_CONFIG
 from control_tower.generator import load_config, populate
 from control_tower.inventory import DAY, Lot, opening_inventory, project_pair
 from control_tower.projections import compare_projections
-from control_tower.reporting import comparison_json, write_dashboard
+from control_tower.reporting import assessment_notice, comparison_json, write_dashboard
 
 
 def database():
@@ -77,6 +77,24 @@ class FixtureProjectionTests(unittest.TestCase):
         self.assertIn("100% / 86.67%", html)
         self.assertIn('<td class="shortage">40</td>', html)
         self.assertIn("<polyline", html)
+        self.assertIn('role="alert"', html)
+        self.assertIn("Incomplete assessment: missing forecast data", html)
+        self.assertIn("1 of 2 SKU-market pairs were assessed", html)
+        self.assertIn("DEMO-SKU-30 / DEMO-MKT-01", html)
+        self.assertIn("Not assessed does not mean no shortage or no risk", html)
+        self.assertLess(html.index('id="assessment-warning-title"'), html.index('<details'))
+        self.assertEqual(report["assessment_coverage"], {
+            "status": "incomplete", "expected_pairs": 2, "assessed_pairs": 1, "unassessed_pairs": 1})
+
+    def test_partly_missing_forecast_week_fails_instead_of_claiming_complete(self):
+        self.db.execute("DELETE FROM demand_forecast WHERE week_start='2026-11-16'")
+        with self.assertRaisesRegex(ValueError, "Missing demand"):
+            compare_projections(self.db)
+
+    def test_no_forecast_rows_fails_instead_of_showing_no_risk(self):
+        self.db.execute("DELETE FROM demand_forecast")
+        with self.assertRaisesRegex(ValueError, "no demand"):
+            compare_projections(self.db)
 
 
 class ExpandedProjectionTests(unittest.TestCase):
@@ -94,6 +112,10 @@ class ExpandedProjectionTests(unittest.TestCase):
             with self.subTest(days=days):
                 result = compare_projections(self.db, delay_days=days)
                 self.assertEqual(len(result["series"]), 16)
+                self.assertEqual(result["assessment_coverage"], {
+                    "status": "complete", "expected_pairs": 16, "assessed_pairs": 16, "unassessed_pairs": 0})
+                self.assertIn("All 16 SKU-market pairs were assessed", assessment_notice(result))
+                self.assertNotIn('role="alert"', assessment_notice(result))
                 self.assertEqual(result["demand_source"]["model_name"], "SEASONAL_NAIVE_WEEK_4")
                 self.assertEqual(result["material_evidence"][0]["delayed"]["production_start"], start)
                 self.assertEqual(len(result["changed_shipments"]), int(days >= 7))

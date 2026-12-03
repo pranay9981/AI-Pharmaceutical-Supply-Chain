@@ -57,6 +57,7 @@ def write_forecast_review(path, report):
 </div>
 <section>
   <h2>Model evaluation</h2>
+  <p>{display(report.get("evaluation_status", "Fixed-origin validation selection and holdout evaluation."))}</p>
   {metrics_table(("Model", "Validation WAPE", "Holdout WAPE", "Holdout bias", "Holdout MAE (packs)"), models)}
 </section>
 <section>
@@ -66,7 +67,7 @@ def write_forecast_review(path, report):
     write_report(path, "Demand forecast review", content)
 
 
-def generate_forecast_release(source, output, as_of=None):
+def generate_forecast_release(source, output, as_of=None, challengers=False):
     output.mkdir(parents=True, exist_ok=False)
     with ExitStack() as rollback:
         rollback.callback(output.rmdir)
@@ -83,7 +84,7 @@ def generate_forecast_release(source, output, as_of=None):
             with closing(connect_database(database)) as db:
                 original.backup(db)
                 with db:
-                    report, holdout, published = publish_forecasts(db, as_of)
+                    report, holdout, published = publish_forecasts(db, as_of, challengers=challengers)
                     report["source_dataset_version"] = db.execute(
                         "SELECT dataset_version FROM dataset"
                     ).fetchone()[0]

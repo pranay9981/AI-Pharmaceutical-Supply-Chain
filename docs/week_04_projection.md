@@ -1,5 +1,7 @@
 # Week 4 inventory and KPI comparison
 
+Current workspace uses one database at `data/control_tower.sqlite3`. The release descriptions below record the original weekly deliveries. Reproduction commands create temporary or separate releases. Existing dashboards remain under their weekly output folders.
+
 **Synthetic data for demonstration only. Not for operational decision making.**
 
 Run from the repository root with Python 3.11 or later. If the Week 3 database is missing, create it with `python -m control_tower generate`.

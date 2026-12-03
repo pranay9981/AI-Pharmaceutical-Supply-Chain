@@ -141,6 +141,23 @@ def purchase_order_evidence(report):
     return "".join(f"<li>{entry}</li>" for entry in evidence)
 
 
+def assessment_notice(report):
+    missing = report.get("unprojected_pairs", [])
+    assessed = len(report["series"])
+    total = assessed + len(missing)
+    if not missing:
+        return (f'<section aria-label="Assessment coverage"><h2>Assessment coverage</h2>'
+                f'<p>All {total} SKU-market pairs were assessed. See each result for shortages and safety-stock breaches.</p></section>')
+    items = "".join(f'<li><strong>{display(pair["sku_id"])} / {display(pair["market_id"])}</strong>'
+                    ' — Not assessed: no demand forecast is available for this pair in the selected projection horizon.</li>'
+                    for pair in missing)
+    return (f'<section class="assessment-warning" role="alert" aria-labelledby="assessment-warning-title">'
+            f'<h2 id="assessment-warning-title">Incomplete assessment: missing forecast data</h2>'
+            f'<p>{assessed} of {total} SKU-market pairs were assessed; {len(missing)} could not be assessed.</p>'
+            f'<ul>{items}</ul><p>Not assessed does not mean no shortage or no risk. '
+            'The results below cover only the assessed pairs. Supply the missing forecast data and rerun the comparison.</p></section>')
+
+
 def write_dashboard(report, path):
     demand = report["demand_source"]
     source = demand["model_name"].replace("_", " ")
@@ -149,6 +166,7 @@ def write_dashboard(report, path):
     ordered = sorted(report["series"], key=lambda item: not item["directly_linked"])
     pairs = "".join(pair_panel(item, report, open_panel=index == 0) for index, item in enumerate(ordered))
     content = f"""
+{assessment_notice(report)}
 <section aria-label="Comparison settings">
   <h2>SKU and market</h2>
   <p class="metadata">Cutoff {display(report["as_of"])} · {display(report["weeks"])} weeks ·

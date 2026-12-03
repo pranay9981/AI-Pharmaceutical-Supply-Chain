@@ -4,7 +4,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-DEFAULT_DATABASE = Path("data/output/control_tower.sqlite3")
+DEFAULT_DATABASE = Path("data/control_tower.sqlite3")
 SCHEMA = Path(__file__).with_name("schema.sql")
 SAMPLE = SCHEMA.parent.parent / "examples" / "week_02_sample.sql"
 DISCLAIMER = "Synthetic data for demonstration only. Not for operational decision making."

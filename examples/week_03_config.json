@@ -8,7 +8,7 @@
   "distribution_centres": 3,
   "markets": 8,
   "suppliers": 6,
-  "product_name": "Velunexa",
+  "product_name": "Augmentin",
   "skus": [
     {"id": "SKU-10", "pack_size": 10, "shelf_life_days": 365, "unit_cost_minor": 450, "weekly_base": 100, "materials": ["MAT-01", "MAT-02", "MAT-03", "MAT-04", "MAT-05"]},
     {"id": "SKU-30", "pack_size": 30, "shelf_life_days": 365, "unit_cost_minor": 950, "weekly_base": 65, "materials": ["MAT-06", "MAT-07", "MAT-08", "MAT-09", "MAT-10"]}

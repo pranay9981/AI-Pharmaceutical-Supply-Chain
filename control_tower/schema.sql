@@ -5,6 +5,7 @@ CREATE TABLE dataset (
     singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
     dataset_version TEXT NOT NULL,
     seed INTEGER,
+    default_forecast_version_id TEXT REFERENCES forecast_version(forecast_version_id),
     synthetic INTEGER NOT NULL DEFAULT 1 CHECK (synthetic = 1),
     disclaimer TEXT NOT NULL DEFAULT 'Synthetic data for demonstration only. Not for operational decision making.'
         CHECK (disclaimer = 'Synthetic data for demonstration only. Not for operational decision making.')

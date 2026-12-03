@@ -10,14 +10,14 @@ from datetime import date, timedelta
 # The two pack SKUs use separate qualified material specifications for the
 # same fictional ingredient. Each requirement has one earmarked procurement lot.
 MATERIALS = {
-    "MAT-01": ("Velunexa ingredient, spec A", "API", "KG", 1, 21, 1, 0.01),
-    "MAT-02": ("Velunexa filler A", "EXCIPIENT", "KG", 2, 12, 1, 0.02),
-    "MAT-03": ("Velunexa binder A", "EXCIPIENT", "KG", 3, 10, 1, 0.005),
+    "MAT-01": ("Augmentin ingredient, spec A", "API", "KG", 1, 21, 1, 0.01),
+    "MAT-02": ("Augmentin filler A", "EXCIPIENT", "KG", 2, 12, 1, 0.02),
+    "MAT-03": ("Augmentin binder A", "EXCIPIENT", "KG", 3, 10, 1, 0.005),
     "MAT-04": ("Ten-pack blister", "PACKAGING", "EACH", 4, 10, 1, 1),
     "MAT-05": ("Ten-pack carton", "PACKAGING", "EACH", 5, 7, 1, 1),
-    "MAT-06": ("Velunexa ingredient, spec B", "API", "KG", 1, 21, 1, 0.03),
-    "MAT-07": ("Velunexa filler B", "EXCIPIENT", "KG", 2, 12, 1, 0.06),
-    "MAT-08": ("Velunexa binder B", "EXCIPIENT", "KG", 3, 10, 1, 0.015),
+    "MAT-06": ("Augmentin ingredient, spec B", "API", "KG", 1, 21, 1, 0.03),
+    "MAT-07": ("Augmentin filler B", "EXCIPIENT", "KG", 2, 12, 1, 0.06),
+    "MAT-08": ("Augmentin binder B", "EXCIPIENT", "KG", 3, 10, 1, 0.015),
     "MAT-09": ("Thirty-pack blister", "PACKAGING", "EACH", 4, 10, 1, 1),
     "MAT-10": ("Thirty-pack carton", "PACKAGING", "EACH", 6, 7, 1, 1),
 }
@@ -50,8 +50,10 @@ def load_config(path):
     start = date.fromisoformat(config["first_planning_week"])
     if start.weekday() != 0:
         raise ValueError("first_planning_week must be a Monday")
-    if (config["history_weeks"], config["future_weeks"]) != (104, 26):
-        raise ValueError("Week 3 requires 104 historical weeks and 26 planning weeks")
+    if type(config["history_weeks"]) is not int or config["history_weeks"] < 104 or config["future_weeks"] != 26:
+        raise ValueError("Require at least 104 historical weeks and 26 planning weeks")
+    if config.get("demand_patterns", "legacy") not in ("legacy", "varied_v1"):
+        raise ValueError("Unknown demand pattern configuration")
     for key in ("plants", "distribution_centres"):
         if not 1 <= config[key] <= config["markets"]:
             raise ValueError(f"{key} must be between 1 and the number of markets")
@@ -136,6 +138,36 @@ def weekly_demand(rng, base, week_number, market_index):
     demand = max(0, round(math.prod(value for key, value in drivers.items() if key != "noise_packs")
                           + drivers["noise_packs"]))
     event = "SEASONAL_UPLIFT" if drivers["event_multiplier"] > 1 else "NONE"
+    return demand, event, json.dumps(drivers, sort_keys=True)
+
+
+def varied_demand(rng, base, week_number, market_index, pack_size):
+    """Generate reproducible contrasting patterns with recorded causal drivers."""
+    profile = market_index % 8
+    phase = (week_number + market_index * 3 + pack_size) % 52
+    seasonal = 1 + (0.08 + profile * 0.025) * math.sin(math.tau * phase / 52)
+    trend = 1 + 0.001 * week_number
+    event, multiplier = "NONE", 1.0
+    names = ("stable_seasonal", "growth", "decline", "level_shift",
+             "temporary_spikes", "quiet_periods", "changing_seasonality", "volatile")
+    if profile == 1:
+        trend = 1 + 0.003 * week_number
+    elif profile == 2:
+        trend = max(0.45, 1.3 - 0.003 * week_number)
+    elif profile == 3:
+        multiplier = 1.45 if week_number >= 140 else 1.0
+        event = "LEVEL_SHIFT" if week_number >= 140 else "NONE"
+    elif profile == 4 and week_number % 37 in (12, 13):
+        multiplier, event = 1.8, "TEMPORARY_SPIKE"
+    elif profile == 5 and week_number % 23 in (4, 5, 6):
+        multiplier, event = 0.25, "QUIET_PERIOD"
+    elif profile == 6:
+        seasonal = 1 + (0.10 + 0.001 * week_number) * math.sin(math.tau * phase / 52)
+    noise = rng.gauss(0, base * (0.20 if profile == 7 else 0.06))
+    drivers = {"profile": names[profile], "base": base * (1 + market_index * 0.08),
+               "trend": trend, "seasonality": seasonal, "lifecycle": 1.0,
+               "event_multiplier": multiplier, "noise_packs": noise}
+    demand = max(0, round(drivers["base"] * trend * seasonal * multiplier + noise))
     return demand, event, json.dumps(drivers, sort_keys=True)
 
 
@@ -234,7 +266,9 @@ def populate(db, config):
             for sku in config["skus"]:
                 pair = sku["id"], market
                 if historical:
-                    observed = weekly_demand(rng, sku["weekly_base"], index, market_index)
+                    observed = (varied_demand(rng, sku["weekly_base"], index, market_index, sku["pack_size"])
+                                if config.get("demand_patterns") == "varied_v1" else
+                                weekly_demand(rng, sku["weekly_base"], index, market_index))
                     demand_by_pair.setdefault(pair, []).append(observed[0])
                     demand, event, drivers = observed
                     supply = max(1, demand)

@@ -1,0 +1,5 @@
+# Optional ARIMA and LightGBM comparison environment (Python 3.13).
+statsmodels==0.15.0
+lightgbm==4.7.0
+numpy==2.5.5
+scipy==1.18.1

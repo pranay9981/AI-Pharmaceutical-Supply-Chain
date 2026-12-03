@@ -1,5 +1,7 @@
 # Week 3 synthetic dataset
 
+Current workspace uses one database at `data/control_tower.sqlite3`. The release descriptions below record the original weekly deliveries. Reproduction commands create temporary or separate releases. Existing dashboards remain under their weekly output folders.
+
 **Synthetic data for demonstration only. Not for operational decision making.**
 
 The default release contains one fictional product family, two pack SKUs, 10 materials, six suppliers, four plants, three distribution centres and eight markets. Both SKUs serve all eight markets. The 1,664 historical demand rows cover 104 Mondays from November 4, 2024 through October 26, 2026. Planned orders and shipments cover the 26 weeks beginning November 2, 2026.
@@ -26,7 +28,7 @@ Use a new directory for each run. The default output is `data/output/week_03_v1/
 Set `api_delay.purchase_order_id` to an open API PO and `api_delay.days` to an integer delay in a copy of the [configuration](../examples/week_03_config.json), then pass that copy with `--config`. The default scenario moves `PO-P02-SKU-10-MKT-01-MAT-01` from November 2 to November 16, past its November 9 material need date. Query `scenario_purchase_order` for both receipt dates or trace the affected supply path:
 
 ```powershell
-python -m control_tower trace --database data/output/week_03_v1/control_tower.sqlite3 --shipment SHIP-P02-SKU-10-MKT-01-MKT
+python -m control_tower trace --database data/control_tower.sqlite3 --shipment SHIP-P02-SKU-10-MKT-01-MKT
 ```
 
 The export's `scenario_ground_truth.json` records the selected order, expected receipt dates and whether the receipt can pass inspection by the material need date. The [Week 1 fixture](../examples/api_delay_benchmark.json) contains hand-calculated quantities and downstream expectations for its own supply path. Week 4 will calculate downstream projections for the generated network.

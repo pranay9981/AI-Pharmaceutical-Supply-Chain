@@ -42,6 +42,20 @@ class ForecastTests(unittest.TestCase):
             [{k: v for k, v in row.items() if k != "actual_packs"} for row in new_rows],
         )
 
+    def test_expanded_history_is_used_without_holdout_leakage(self):
+        weeks = [date(2022, 11, 7) + index * WEEK for index in range(208)]
+        pair = ("SKU", "MARKET")
+        history = [100 + index * 0.1 + 10 * seasonal_features(index)[2] for index in range(208)]
+        report, rows, widths = evaluate_forecasts({pair: history}, weeks)
+        changed = history[:182] + [500] * 26
+        other, other_rows, other_widths = evaluate_forecasts({pair: changed}, weeks)
+        self.assertEqual(report["splits"]["training"]["last_week"], weeks[155].isoformat())
+        self.assertEqual(rows[0]["week_start"], weeks[182].isoformat())
+        self.assertEqual(report["selected_model"], other["selected_model"])
+        self.assertEqual(widths, other_widths)
+        self.assertEqual([{k: v for k, v in row.items() if k != "actual_packs"} for row in rows],
+                         [{k: v for k, v in row.items() if k != "actual_packs"} for row in other_rows])
+
     def test_release_uses_persisted_forecast_and_preserves_source(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

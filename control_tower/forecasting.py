@@ -73,8 +73,9 @@ def load_history(db, as_of=None):
             raise ValueError("The database has no demand history")
         as_of = last + 6 * DAY
     last = monday(as_of - 6 * DAY)
-    first = last - (HISTORY_WEEKS - 1) * WEEK
-    expected = [first + index * WEEK for index in range(HISTORY_WEEKS)]
+    first = day(db.execute("SELECT min(week_start) FROM demand_history").fetchone()[0])
+    count = (last - first).days // 7 + 1
+    expected = [first + index * WEEK for index in range(count)]
     pairs = [tuple(row) for row in db.execute("SELECT sku_id, market_id FROM sku_market ORDER BY sku_id, market_id")]
     history = defaultdict(list)
     for row in db.execute("""
@@ -86,7 +87,7 @@ def load_history(db, as_of=None):
     if not pairs:
         raise ValueError("The database has no served SKU and market pairs")
     for pair in pairs:
-        if [week for week, _ in history[pair]] != expected:
+        if count < HISTORY_WEEKS or [week for week, _ in history[pair]] != expected:
             raise ValueError(f"Need {HISTORY_WEEKS} consecutive completed weeks for {pair[0]} / {pair[1]}")
     return as_of, expected, {pair: [packs for _, packs in history[pair]] for pair in pairs}
 
@@ -103,15 +104,25 @@ def errors(actual, predicted):
     }
 
 
-def measure_window(history, start):
+def predict_models(history, horizon, models):
+    predictions = {}
+    for model in models:
+        if model in MODELS:
+            predictions[model] = {pair: MODELS[model](series, horizon) for pair, series in history.items()}
+        else:
+            from .forecast_challengers import predict
+            predictions[model] = predict(model, history, horizon)
+    return predictions
+
+
+def measure_window(history, start, models=None):
+    models = tuple(MODELS) if models is None else models
     actual = {pair: series[start:start + EVALUATION_WEEKS] for pair, series in history.items()}
-    predictions = {
-        model: {pair: predict(series[:start], EVALUATION_WEEKS) for pair, series in history.items()}
-        for model, predict in MODELS.items()
-    }
+    training = {pair: series[:start] for pair, series in history.items()}
+    predictions = predict_models(training, EVALUATION_WEEKS, models)
     pooled_actual = [value for series in actual.values() for value in series]
     metrics = {
-        model: errors(pooled_actual, [value for series in forecasts.values() for value in series])
+        model: errors(pooled_actual, [value for pair in actual for value in forecasts[pair]])
         for model, forecasts in predictions.items()
     }
     return actual, predictions, metrics
@@ -127,19 +138,30 @@ def bounds(value, width):
     return max(0, value - width), value, value + width
 
 
-def evaluate_forecasts(history, weeks):
-    validation_actual, validation, validation_metrics = measure_window(history, TRAIN_WEEKS)
+def evaluate_forecasts(history, weeks, challengers=False):
+    models = tuple(MODELS)
+    model_provenance = None
+    if challengers:
+        from .forecast_challengers import CHALLENGERS, provenance
+        models += CHALLENGERS
+        model_provenance = provenance()
+    training_weeks = len(weeks) - 2 * EVALUATION_WEEKS
+    if challengers and training_weeks < 104:
+        raise ValueError("The full challenger comparison needs 156 weeks: 104 training plus 26 validation and 26 holdout")
+    if training_weeks < TRAIN_WEEKS or any(len(series) != len(weeks) for series in history.values()):
+        raise ValueError("Need aligned histories with at least 104 weeks")
+    validation_actual, validation, validation_metrics = measure_window(history, training_weeks, models)
 
     def selection_error(model):
         result = validation_metrics[model]
         return result["wape"] if result["wape"] is not None else result["mae_packs"]
 
     # Equal errors retain the first baseline in MODELS order.
-    selected = min(MODELS, key=selection_error)
+    selected = min(models, key=selection_error)
     widths = {pair: calibrated_width(actual, validation[selected][pair])
               for pair, actual in validation_actual.items()}
-    test_start = TRAIN_WEEKS + EVALUATION_WEEKS
-    actual, test, test_metrics = measure_window(history, test_start)
+    test_start = training_weeks + EVALUATION_WEEKS
+    actual, test, test_metrics = measure_window(history, test_start, models)
     pair_metrics, holdout = [], []
     for (sku, market), observed in actual.items():
         pair = sku, market
@@ -156,7 +178,7 @@ def evaluate_forecasts(history, weeks):
             holdout.append({
                 "sku_id": sku, "market_id": market, "week_start": weeks[test_start + index].isoformat(),
                 "horizon_week": index + 1, "actual_packs": observed[index],
-                **{model: test[model][pair][index] for model in MODELS},
+                **{model: test[model][pair][index] for model in models},
                 "selected_lower_packs": lower, "selected_upper_packs": upper,
             })
     coverage = sum(row["interval_hits"] for row in pair_metrics) / len(holdout)
@@ -166,22 +188,28 @@ def evaluate_forecasts(history, weeks):
                              else "validation_mae"),
         "nominal_interval_coverage": INTERVAL_LEVEL, "holdout_interval_coverage": coverage,
         "splits": {
-            "training": {"first_week": weeks[0].isoformat(), "last_week": weeks[TRAIN_WEEKS - 1].isoformat()},
-            "validation": {"origin_on": (weeks[TRAIN_WEEKS - 1] + 6 * DAY).isoformat(),
-                           "first_week": weeks[TRAIN_WEEKS].isoformat(), "last_week": weeks[test_start - 1].isoformat()},
+            "training": {"first_week": weeks[0].isoformat(), "last_week": weeks[training_weeks - 1].isoformat()},
+            "validation": {"origin_on": (weeks[training_weeks - 1] + 6 * DAY).isoformat(),
+                           "first_week": weeks[training_weeks].isoformat(), "last_week": weeks[test_start - 1].isoformat()},
             "holdout": {"origin_on": (weeks[test_start - 1] + 6 * DAY).isoformat(),
                         "first_week": weeks[test_start].isoformat(), "last_week": weeks[-1].isoformat()},
         },
         "validation": validation_metrics, "holdout": test_metrics, "holdout_by_pair": pair_metrics,
     }
+    if challengers:
+        report["challenger_provenance"] = model_provenance
+        report["evaluation_status"] = "Exploratory: this holdout has previously been reviewed; a fresh reserved evaluation is needed for generalization claims."
     return report, holdout, widths
 
 
-def publish_forecasts(db, as_of=None):
+def publish_forecasts(db, as_of=None, challengers=False):
     as_of, weeks, history = load_history(db, as_of)
-    report, holdout, widths = evaluate_forecasts(history, weeks)
+    report, holdout, widths = evaluate_forecasts(history, weeks, challengers=challengers)
     model = report["selected_model"]
-    signature = json.dumps([model, MODEL_VERSION, weeks[0].isoformat(), sorted(history.items())], separators=(",", ":"))
+    signature_data = [model, MODEL_VERSION, weeks[0].isoformat(), sorted(history.items())]
+    if challengers:
+        signature_data.append(report["challenger_provenance"])
+    signature = json.dumps(signature_data, separators=(",", ":"))
     version = f"FCST-W05-{as_of:%Y%m%d}-{hashlib.sha256(signature.encode()).hexdigest()[:8]}"
     first = monday(as_of) + WEEK
     gap = (first - weeks[-1]).days // 7 - 1
@@ -195,8 +223,9 @@ def publish_forecasts(db, as_of=None):
     db.execute("INSERT INTO forecast_version VALUES (?, ?, ?, ?, ?)",
                (version, report["issued_on"], report["training_cutoff_on"], model, MODEL_VERSION))
     published = []
+    predictions = predict_models(history, EVALUATION_WEEKS + gap, (model,))[model]
     for (sku, market), series in history.items():
-        values = MODELS[model](series, EVALUATION_WEEKS + gap)[gap:]
+        values = predictions[sku, market][gap:]
         for index, value in enumerate(values):
             lower, point, upper = bounds(value, widths[sku, market])
             published.append({

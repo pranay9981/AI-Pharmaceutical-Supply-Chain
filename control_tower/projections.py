@@ -4,12 +4,14 @@ from collections import defaultdict
 from datetime import date
 
 from .database import DISCLAIMER
+from .forecast_selection import selected_forecast_id
 from .inventory import DAY, WEEK, opening_inventory, project_pair
 from .supply import day, get_delay, material_supply, monday, released_batches, schedule_production, ship_batches
 
 
 def demand_series(db, as_of, forecast_id, weeks):
     first = monday(as_of) + WEEK
+    forecast_id = forecast_id or selected_forecast_id(db)
     if forecast_id:
         version = db.execute("""
             SELECT * FROM forecast_version WHERE forecast_version_id = ? AND issued_on <= ?
@@ -111,10 +113,16 @@ def compare_projections(db, *, as_of=None, forecast_id=None, weeks=None, scenari
         SELECT DISTINCT sku_id, market_id FROM market_supply_trace WHERE purchase_order_id = ?
     """, (delay["purchase_order_id"],))}
     delayed_by_id = {row["shipment_id"]: row for row in delay_shipments}
+    missing_pairs = [{"sku_id": sku, "market_id": market} for sku, market in sorted(policies.keys() - demand.keys())]
     return {
         "disclaimer": DISCLAIMER, "as_of": as_of, "first_week": first, "weeks": horizon,
         "demand_source": source, "scenario": delay, "supplier_otif": otif,
-        "unprojected_pairs": [{"sku_id": sku, "market_id": market} for sku, market in sorted(policies.keys() - demand.keys())],
+        "unprojected_pairs": missing_pairs,
+        "assessment_coverage": {
+            "status": "incomplete" if missing_pairs else "complete",
+            "expected_pairs": len(policies), "assessed_pairs": len(demand),
+            "unassessed_pairs": len(missing_pairs),
+        },
         "capacity": {"baseline": base_capacity, "delayed": delay_capacity},
         "material_evidence": evidence,
         "changed_shipments": [{
